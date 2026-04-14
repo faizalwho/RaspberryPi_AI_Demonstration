@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pi Zero — Sine Classifier</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c0f;
+    --surface: #111318;
+    --surface2: #181c22;
+    --border: rgba(255,255,255,0.07);
+    --text: #e8eaf0;
+    --muted: #5a6070;
+    --accent: #3b9eff;
+    --green: #34d17a;
+    --red: #f05a5a;
+    --amber: #f5a623;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1.2rem 2rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo { font-family: var(--mono); font-size: 13px; color: var(--muted); letter-spacing: 0.08em; }
+  .logo span { color: var(--accent); }
+  .status-pill {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 12px; font-family: var(--mono);
+    color: var(--muted); background: var(--surface);
+    padding: 5px 12px; border-radius: 20px;
+    border: 1px solid var(--border);
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .main { padding: 1.5rem 2rem; max-width: 1100px; margin: 0 auto; }
+
+  .connect-bar {
+    display: flex; gap: 10px; align-items: center; margin-bottom: 1.5rem;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 16px;
+  }
+  .connect-bar label { font-size: 12px; color: var(--muted); font-family: var(--mono); white-space: nowrap; }
+  .connect-bar input {
+    flex: 1; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); border-radius: 6px; padding: 7px 12px;
+    font-family: var(--mono); font-size: 13px; outline: none;
+  }
+  .connect-bar input:focus { border-color: var(--accent); }
+  .btn {
+    padding: 7px 18px; border-radius: 6px; font-size: 13px;
+    font-family: var(--mono); cursor: pointer; border: none; font-weight: 600;
+    transition: opacity 0.2s;
+  }
+  .btn:hover { opacity: 0.85; }
+  .btn-connect { background: var(--accent); color: #fff; }
+  .btn-stop { background: var(--surface2); color: var(--red); border: 1px solid rgba(240,90,90,0.3); }
+
+  .metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-bottom: 1.5rem; }
+  .metric {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 16px;
+  }
+  .metric-label { font-size: 11px; color: var(--muted); font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px; }
+  .metric-value { font-size: 28px; font-weight: 500; font-family: var(--mono); line-height: 1; }
+  .metric-value.green { color: var(--green); }
+  .metric-value.red { color: var(--red); }
+  .metric-value.accent { color: var(--accent); }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 1.5rem; }
+  .panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px;
+  }
+  .panel-title { font-size: 11px; color: var(--muted); font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 12px; }
+
+  canvas { display: block; }
+  .wave-wrap { position: relative; width: 100%; height: 160px; }
+  .conf-wrap { position: relative; width: 100%; height: 160px; }
+
+  .verdict {
+    display: flex; align-items: center; gap: 10px; margin-top: 12px;
+    padding: 10px 14px; border-radius: 8px;
+    background: var(--surface2); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 13px;
+    transition: border-color 0.4s, background 0.4s;
+  }
+  .verdict.yes { border-color: rgba(52,209,122,0.35); background: rgba(52,209,122,0.06); }
+  .verdict.no  { border-color: rgba(240,90,90,0.35);  background: rgba(240,90,90,0.06); }
+  .verdict-icon { font-size: 18px; }
+  .verdict-text { flex: 1; }
+  .verdict-score { color: var(--muted); font-size: 12px; }
+
+  .bar-track { height: 6px; background: var(--surface2); border-radius: 3px; margin-top: 10px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 3px; transition: width 0.5s ease, background 0.5s ease; }
+
+  .log-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .log-panel .panel-title { margin-bottom: 8px; }
+  .log-table { width: 100%; border-collapse: collapse; font-size: 12px; font-family: var(--mono); }
+  .log-table th { color: var(--muted); font-weight: 400; text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+  .log-table td { padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,0.03); color: var(--text); }
+  .tag { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 4px; font-weight: 600; }
+  .tag-yes { background: rgba(52,209,122,0.15); color: var(--green); }
+  .tag-no  { background: rgba(240,90,90,0.15);  color: var(--red); }
+
+  .placeholder { color: var(--muted); font-size: 13px; text-align: center; padding: 2rem; font-family: var(--mono); }
+  .btn-wave { background: var(--surface2); color: var(--text); border: 1px solid var(--border); font-family: var(--mono); }
+  .btn-wave:hover { border-color: var(--accent); color: var(--accent); }
+  textarea:focus { border-color: var(--accent) !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">pi<span>/</span>sine-classifier</div>
+  <div class="status-pill">
+    <div class="dot" id="dot"></div>
+    <span id="statusText">disconnected</span>
+  </div>
+</header>
+
+<div class="main">
+
+  <div class="connect-bar">
+    <label>PI HOST</label>
+    <input type="text" id="piHost" value="raspberrypi.local:5000" placeholder="raspberrypi.local:5000" />
+    <button class="btn btn-connect" onclick="connect()">Connect</button>
+    <button class="btn btn-stop" onclick="disconnect()">Stop</button>
+  </div>
+
+  <div class="metrics">
+    <div class="metric">
+      <div class="metric-label">Confidence</div>
+      <div class="metric-value accent" id="mConf">—</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Verdict</div>
+      <div class="metric-value" id="mVerdict" style="font-size:16px;padding-top:6px;">—</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Inference</div>
+      <div class="metric-value" id="mMs">—</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Total tests</div>
+      <div class="metric-value" id="mTotal">0</div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <div class="panel-title">Live waveform</div>
+      <div class="wave-wrap"><canvas id="waveCanvas"></canvas></div>
+      <div class="verdict" id="verdictBox">
+        <span class="verdict-icon" id="verdictIcon">○</span>
+        <span class="verdict-text" id="verdictLabel">Waiting for signal…</span>
+        <span class="verdict-score" id="verdictScore"></span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" id="barFill" style="width:0%;background:var(--muted)"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Confidence history</div>
+      <div class="conf-wrap"><canvas id="confCanvas"></canvas></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:12px;">
+    <div class="panel-title">Send waveform to Pi</div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+      <button class="btn btn-wave" onclick="sendWave('sine')">Sine</button>
+      <button class="btn btn-wave" onclick="sendWave('cosine')">Cosine</button>
+      <button class="btn btn-wave" onclick="sendWave('square')">Square</button>
+      <button class="btn btn-wave" onclick="sendWave('triangle')">Triangle</button>
+      <button class="btn btn-wave" onclick="sendWave('noise')">Noise</button>
+      <button class="btn btn-wave" onclick="sendWave('sawtooth')">Sawtooth</button>
+      <button class="btn btn-wave" onclick="sendWave('chirp')">Chirp</button>
+      <button class="btn btn-wave" onclick="sendWave('dampened')">Dampened</button>
+    </div>
+    <div style="display:flex;gap:10px;align-items:flex-end;margin-bottom:10px;">
+      <div style="flex:1;">
+        <div style="font-size:11px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:6px;">Custom wave (50 comma-separated values, -1 to 1)</div>
+        <textarea id="customWave" rows="2" style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 10px;font-family:var(--mono);font-size:12px;resize:vertical;outline:none;" placeholder="0.0, 0.5, 0.87, 1.0, 0.87, 0.5, 0.0, -0.5, ..."></textarea>
+      </div>
+      <button class="btn btn-connect" style="white-space:nowrap;height:38px;" onclick="sendCustom()">Send custom</button>
+    </div>
+    <div style="font-size:11px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:6px;">Preview</div>
+    <div style="position:relative;width:100%;height:100px;"><canvas id="previewCanvas"></canvas></div>
+    <div id="sendResult" style="margin-top:10px;font-family:var(--mono);font-size:13px;color:var(--muted);min-height:20px;"></div>
+  </div>
+
+  <div class="log-panel">
+    <div class="panel-title">Event log</div>
+    <table class="log-table">
+      <thead><tr><th>#</th><th>Signal</th><th>Score</th><th>Verdict</th><th>ms</th><th>Time</th></tr></thead>
+      <tbody id="logBody"><tr><td colspan="6" class="placeholder">No events yet</td></tr></tbody>
+    </table>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+let evtSource = null;
+let waveChart = null;
+let confChart = null;
+let total = 0;
+const confHistory = [];
+const MAX_CONF = 40;
+
+function setStatus(live, text) {
+  document.getElementById('dot').className = 'dot' + (live ? ' live' : '');
+  document.getElementById('statusText').textContent = text;
+}
+
+function initWaveChart() {
+  const ctx = document.getElementById('waveCanvas');
+  ctx.width = ctx.parentElement.offsetWidth;
+  ctx.height = 160;
+  if(waveChart) waveChart.destroy();
+  waveChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: Array.from({length:50},(_,i)=>i),
+      datasets:[{
+        data: Array(50).fill(0),
+        borderColor: '#3b9eff',
+        backgroundColor: 'rgba(59,158,255,0.07)',
+        borderWidth: 2, pointRadius: 0, fill: true, tension: 0.35
+      }]
+    },
+    options: {
+      responsive: false, animation: { duration: 300 },
+      plugins:{ legend:{display:false} },
+      scales:{
+        x:{display:false},
+        y:{min:-1.4,max:1.4, grid:{color:'rgba(255,255,255,0.05)'}, ticks:{color:'#5a6070',font:{size:10},maxTicksLimit:5}}
+      }
+    }
+  });
+}
+
+function initConfChart() {
+  const ctx = document.getElementById('confCanvas');
+  ctx.width = ctx.parentElement.offsetWidth;
+  ctx.height = 160;
+  if(confChart) confChart.destroy();
+  confChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets:[{
+        data: [],
+        borderColor: '#34d17a',
+        backgroundColor: 'rgba(52,209,122,0.07)',
+        borderWidth: 2, pointRadius: 3, pointBackgroundColor: '#34d17a',
+        fill: true, tension: 0.3
+      }]
+    },
+    options: {
+      responsive: false, animation: { duration: 200 },
+      plugins:{ legend:{display:false} },
+      scales:{
+        x:{display:false},
+        y:{min:0,max:1, grid:{color:'rgba(255,255,255,0.05)'},
+           ticks:{color:'#5a6070',font:{size:10}, callback: v => Math.round(v*100)+'%'}}
+      }
+    }
+  });
+}
+
+function connect() {
+  disconnect();
+  const host = document.getElementById('piHost').value.trim();
+  const url = `http://${host}/stream`;
+  setStatus(false, 'connecting…');
+  evtSource = new EventSource(url);
+  evtSource.onopen = () => setStatus(true, 'live');
+  evtSource.onerror = () => setStatus(false, 'error — check Pi is running');
+  evtSource.onmessage = e => handleData(JSON.parse(e.data));
+}
+
+function disconnect() {
+  if(evtSource) { evtSource.close(); evtSource = null; }
+  setStatus(false, 'disconnected');
+}
+
+function handleData(d) {
+  total++;
+  const pct = Math.round(d.score * 100);
+
+  // metrics
+  document.getElementById('mConf').textContent = pct + '%';
+  document.getElementById('mVerdict').textContent = d.is_sine ? '✓ Sine' : '✗ Not sine';
+  document.getElementById('mVerdict').style.color = d.is_sine ? 'var(--green)' : 'var(--red)';
+  document.getElementById('mMs').textContent = d.ms + 'ms';
+  document.getElementById('mTotal').textContent = total;
+
+  // wave chart
+  if(waveChart) {
+    waveChart.data.datasets[0].data = d.wave;
+    waveChart.data.datasets[0].borderColor = d.is_sine ? '#34d17a' : '#f05a5a';
+    waveChart.data.datasets[0].backgroundColor = d.is_sine ? 'rgba(52,209,122,0.07)' : 'rgba(240,90,90,0.07)';
+    waveChart.update();
+  }
+
+  // verdict box
+  const box = document.getElementById('verdictBox');
+  box.className = 'verdict ' + (d.is_sine ? 'yes' : 'no');
+  document.getElementById('verdictIcon').textContent = d.is_sine ? '◉' : '○';
+  document.getElementById('verdictLabel').textContent = d.is_sine ? 'Sine wave detected' : 'Not a sine wave';
+  document.getElementById('verdictScore').textContent = pct + '% confidence';
+
+  // bar
+  const bar = document.getElementById('barFill');
+  bar.style.width = pct + '%';
+  bar.style.background = d.is_sine ? 'var(--green)' : 'var(--red)';
+
+  // conf history
+  confHistory.push(d.score);
+  if(confHistory.length > MAX_CONF) confHistory.shift();
+  if(confChart) {
+    confChart.data.labels = confHistory.map((_,i)=>i);
+    confChart.data.datasets[0].data = confHistory;
+    confChart.data.datasets[0].pointBackgroundColor = confHistory.map(v => v > 0.5 ? '#34d17a' : '#f05a5a');
+    confChart.data.datasets[0].borderColor = '#3b9eff';
+    confChart.update();
+  }
+
+  // log
+  const body = document.getElementById('logBody');
+  if(total === 1) body.innerHTML = '';
+  const time = new Date().toLocaleTimeString();
+  const tag = d.is_sine
+    ? '<span class="tag tag-yes">SINE</span>'
+    : '<span class="tag tag-no">NOT SINE</span>';
+  const kind = d.kind.charAt(0).toUpperCase() + d.kind.slice(1);
+  const row = `<tr>
+    <td style="color:var(--muted)">${total}</td>
+    <td>${kind}</td>
+    <td>${pct}%</td>
+    <td>${tag}</td>
+    <td>${d.ms}</td>
+    <td style="color:var(--muted)">${time}</td>
+  </tr>`;
+  body.insertAdjacentHTML('afterbegin', row);
+  const rows = body.querySelectorAll('tr');
+  if(rows.length > 20) rows[rows.length-1].remove();
+}
+
+let previewChart = null;
+
+function makeWave(kind, n=50) {
+  const t = Array.from({length:n}, (_,i) => i/n * 4 * Math.PI);
+  const freq = 1.2, phase = 0;
+  let w;
+  switch(kind) {
+    case 'sine':      w = t.map(x => Math.sin(freq*x+phase)); break;
+    case 'cosine':    w = t.map(x => Math.cos(freq*x+phase)); break;
+    case 'square':    w = t.map(x => Math.sign(Math.sin(freq*x))); break;
+    case 'triangle':  w = t.map(x => (2/Math.PI)*Math.asin(Math.sin(freq*x))); break;
+    case 'sawtooth':  w = t.map(x => 2*((freq*x/(2*Math.PI)) % 1) - 1); break;
+    case 'chirp':     w = t.map((x,i) => Math.sin((0.5 + i/n*2)*x)); break;
+    case 'dampened':  w = t.map((x,i) => Math.exp(-i/n*3)*Math.sin(freq*x)); break;
+    default:          w = Array.from({length:n}, () => Math.random()*2-1);
+  }
+  const mx = Math.max(...w.map(Math.abs));
+  return mx > 0 ? w.map(v => v/mx) : w;
+}
+
+function drawPreview(wave) {
+  const ctx = document.getElementById('previewCanvas');
+  ctx.width = ctx.parentElement.offsetWidth;
+  ctx.height = 100;
+  if(previewChart) previewChart.destroy();
+  previewChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: wave.map((_,i)=>i),
+      datasets:[{ data: wave, borderColor:'#f5a623', backgroundColor:'rgba(245,166,35,0.07)', borderWidth:1.5, pointRadius:0, fill:true, tension:0.3 }]
+    },
+    options: {
+      responsive:false, animation:{duration:200},
+      plugins:{legend:{display:false}},
+      scales:{ x:{display:false}, y:{min:-1.4,max:1.4, grid:{color:'rgba(255,255,255,0.05)'}, ticks:{display:false}} }
+    }
+  });
+}
+
+async function sendWave(kind) {
+  const wave = makeWave(kind);
+  drawPreview(wave);
+  document.getElementById('customWave').value = wave.map(v=>v.toFixed(3)).join(', ');
+  await postWave(wave, kind);
+}
+
+async function sendCustom() {
+  const raw = document.getElementById('customWave').value;
+  const wave = raw.split(',').map(v => parseFloat(v.trim())).filter(v => !isNaN(v));
+  if(wave.length !== 50) {
+    document.getElementById('sendResult').style.color = 'var(--red)';
+    document.getElementById('sendResult').textContent = 'Error: need exactly 50 values, got ' + wave.length;
+    return;
+  }
+  drawPreview(wave);
+  await postWave(wave, 'custom');
+}
+
+async function postWave(wave, kind) {
+  const host = document.getElementById('piHost').value.trim();
+  const el = document.getElementById('sendResult');
+  el.style.color = 'var(--muted)';
+  el.textContent = 'Sending to Pi…';
+  try {
+    const res = await fetch(`http://${host}/classify`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({wave, kind})
+    });
+    const d = await res.json();
+    const pct = Math.round(d.score * 100);
+    el.style.color = d.is_sine ? 'var(--green)' : 'var(--red)';
+    el.textContent = `Pi says: ${d.is_sine ? '✓ SINE' : '✗ NOT SINE'} — ${pct}% confidence (${d.ms}ms inference)`;
+    handleData({...d, wave, ts: Date.now()});
+  } catch(e) {
+    el.style.color = 'var(--red)';
+    el.textContent = 'Could not reach Pi — is the server running?';
+  }
+}
+
+window.addEventListener('load', () => {
+  initWaveChart();
+  initConfChart();
+  const defaultWave = makeWave('sine');
+  drawPreview(defaultWave);
+  document.getElementById('customWave').value = defaultWave.map(v=>v.toFixed(3)).join(', ');
+});
+
+</script>
+</body>
+</html>
